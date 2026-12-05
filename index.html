@@ -101,6 +101,15 @@ body:not(.is-admin) #cloudAccessPanel #loginFields {display:grid !important}
 <div class="wide"><button class="btn" type="button" onclick="ownerLogin()">Sign in to manage memories</button></div>
 </div>
 <div id="ownerControls" style="display:none"><p>You are signed in as the owner. This browser can add, edit and delete shared memories.</p><button class="btn secondary" type="button" onclick="ownerLogout()">Sign out</button></div>
+<div id="passwordRecoveryPanel" class="panel" style="display:none;margin-top:14px">
+  <h3 style="margin:0 0 10px;color:var(--deep)">Set a new password</h3>
+  <p style="line-height:1.6">Enter your new owner password below.</p>
+  <div class="formgrid">
+    <div class="wide"><label for="newOwnerPassword">New password</label><input id="newOwnerPassword" type="password" autocomplete="new-password" placeholder="Enter new password"></div>
+    <div class="wide"><label for="confirmOwnerPassword">Confirm new password</label><input id="confirmOwnerPassword" type="password" autocomplete="new-password" placeholder="Enter it again"></div>
+    <div class="wide"><button class="btn" type="button" onclick="saveNewOwnerPassword()">Save new password</button></div>
+  </div>
+</div>
 </div>
 <div class="panel"><div class="toolbar"><button class="btn" onclick="exportBackup()">Download backup</button><label class="btn secondary" for="importFile">Import backup</label><input id="importFile" type="file" accept="application/json" hidden onchange="importBackup(this.files[0])"></div><p style="text-align:center;font-size:.85rem;line-height:1.7;color:#927583">Shared memories are stored securely online. Only the owner account can make changes. Keep downloading backups regularly.</p><hr style="border:0;border-top:1px solid #efdee4;margin:22px 0"><div class="formgrid"><div class="wide"><label>Song file (Mahiya Mere Mahi)</label><input id="songUpload" type="file" accept="audio/*"></div><div class="wide"><button class="btn secondary" onclick="saveSong()">Save / change song</button> <button class="btn ghost" onclick="playSong()">Play song</button></div></div></div></section>
 </main>
@@ -183,6 +192,21 @@ async function ownerLogin(){
     toast(local.length?'Your device memories have been synced to the shared site.':'Owner access enabled.');
   }catch(e){$('cloudStatus').textContent='Signed in, but syncing failed: '+(e.message||'unknown error');toast('Sync could not finish. Your original local data is still on this device.')}
 }
+async function saveNewOwnerPassword(){
+  const password=$('newOwnerPassword').value;
+  const confirm=$('confirmOwnerPassword').value;
+  if(!password||password.length<6)return toast('Password must be at least 6 characters.');
+  if(password!==confirm)return toast('The passwords do not match.');
+  const {error}=await cloud.auth.updateUser({password});
+  if(error)return toast('Password update failed: '+error.message);
+  $('passwordRecoveryPanel').style.display='none';
+  $('newOwnerPassword').value='';
+  $('confirmOwnerPassword').value='';
+  cloudUser=(await cloud.auth.getUser()).data.user||cloudUser;
+  setOwnerUI();
+  await refresh();
+  toast('Your new password has been saved. You can now sign in with it.');
+}
 async function ownerLogout(){
   await cloud.auth.signOut();cloudUser=null;setOwnerUI();await refresh();toast('Signed out. The site is now view-only.');
 }
@@ -242,8 +266,16 @@ function ambience(){let host=$('ambient');for(let i=0;i<18;i++){let s=document.c
       let target=$(k==='letter'?'letterTeaser':k==='gift'?'giftTeaser':'wishTeaser');
       if(target)target.textContent=x.teaser||x.body
     }
-    cloud.auth.onAuthStateChange(async(_event,session)=>{
+    cloud.auth.onAuthStateChange(async(event,session)=>{
       cloudUser=session?.user||null;
+      if(event==='PASSWORD_RECOVERY'){
+        $('loginFields').style.display='none';
+        $('ownerControls').style.display='none';
+        $('passwordRecoveryPanel').style.display='block';
+        $('cloudStatus').textContent='Password reset link verified. Set your new password below.';
+        return;
+      }
+      if(event==='SIGNED_OUT')$('passwordRecoveryPanel').style.display='none';
       setOwnerUI();
       try{await refresh()}catch(e){toast('Could not refresh shared memories.')}
     });
